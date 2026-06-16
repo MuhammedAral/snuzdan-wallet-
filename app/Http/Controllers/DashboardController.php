@@ -86,43 +86,59 @@ class DashboardController extends Controller
             return response()->json([]);
         }
 
-        $expenses = ExpenseTransaction::with('category')
+        $rawExpenses = ExpenseTransaction::with('category')
             ->where('workspace_id', $workspaceId)
             ->orderByDesc('created_at')
             ->limit(10)
-            ->get()
-            ->map(function ($item) {
-                return [
-                    'id' => 'exp_' . $item->id,
-                    'type' => 'EXPENSE',
-                    'amount' => $item->amount,
-                    'currency' => $item->currency,
-                    'date' => $item->expense_date,
-                    'category' => $item->category,
-                    'notes' => $item->notes,
-                    'is_void' => $item->is_void,
-                    'created_at' => $item->created_at,
-                ];
-            });
+            ->get();
 
-        $incomes = IncomeTransaction::with('category')
+        $rawIncomes = IncomeTransaction::with('category')
             ->where('workspace_id', $workspaceId)
             ->orderByDesc('created_at')
             ->limit(10)
-            ->get()
-            ->map(function ($item) {
-                return [
-                    'id' => 'inc_' . $item->id,
-                    'type' => 'INCOME',
-                    'amount' => $item->amount,
-                    'currency' => $item->currency,
-                    'date' => $item->income_date,
-                    'category' => $item->category,
-                    'notes' => $item->notes,
-                    'is_void' => $item->is_void,
-                    'created_at' => $item->created_at,
-                ];
-            });
+            ->get();
+
+        // N+1 Fix: Tüm para birimlerinin TRY kurlarını prefetch et
+        $currencies = $rawExpenses->pluck('currency')
+            ->merge($rawIncomes->pluck('currency'))
+            ->unique()
+            ->reject(fn($c) => $c === 'TRY')
+            ->values()
+            ->all();
+
+        $rateMap = $this->prefetchFxRates($currencies);
+
+        $expenses = $rawExpenses->map(function ($item) use ($rateMap) {
+            return [
+                'id' => 'exp_' . $item->id,
+                'type' => 'EXPENSE',
+                'amount' => $this->convertToTry($item->amount, $item->currency, $rateMap),
+                'currency' => 'TRY',
+                'original_amount' => $item->amount,
+                'original_currency' => $item->currency,
+                'date' => $item->expense_date,
+                'category' => $item->category,
+                'notes' => $item->notes,
+                'is_void' => $item->is_void,
+                'created_at' => $item->created_at,
+            ];
+        });
+
+        $incomes = $rawIncomes->map(function ($item) use ($rateMap) {
+            return [
+                'id' => 'inc_' . $item->id,
+                'type' => 'INCOME',
+                'amount' => $this->convertToTry($item->amount, $item->currency, $rateMap),
+                'currency' => 'TRY',
+                'original_amount' => $item->amount,
+                'original_currency' => $item->currency,
+                'date' => $item->income_date,
+                'category' => $item->category,
+                'notes' => $item->notes,
+                'is_void' => $item->is_void,
+                'created_at' => $item->created_at,
+            ];
+        });
 
         // Birleştir ve sırala
         $activities = $expenses->concat($incomes)->sortByDesc('created_at')->take(10)->values();

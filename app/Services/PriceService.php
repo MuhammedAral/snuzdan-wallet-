@@ -150,8 +150,8 @@ class PriceService
             // Cache'e tekrar yaz
             Cache::put($cacheKey, $lastSnapshot->price, self::CACHE_TTL);
 
-            // Eğer snapshot 5 dakikadan eski değilse direkt döndür
-            if ($lastSnapshot->fetched_at->diffInMinutes(now()) < 5) {
+            // Eğer snapshot 24 saatten (1440 dakika) eski değilse direkt döndür
+            if ($lastSnapshot->fetched_at->diffInMinutes(now()) < 1440) {
                 return (float) $lastSnapshot->price;
             }
         }

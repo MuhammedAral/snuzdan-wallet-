@@ -1,11 +1,11 @@
 import { Head, usePage } from '@inertiajs/react';
-import { useState, FormEvent, useEffect } from 'react';
+import { useState, FormEvent, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout';
 import CategoryPicker from '@/Components/expenses/CategoryPicker';
 import AiTransactionInput from '@/Components/ai/AiTransactionInput';
-import { Save, AlertCircle, Ban } from 'lucide-react';
+import { Save, AlertCircle, Ban, Camera, Loader2 } from 'lucide-react';
 import DatePicker, { registerLocale } from 'react-datepicker';
 import { tr } from 'date-fns/locale/tr';
 import 'react-datepicker/dist/react-datepicker.css';
@@ -36,6 +36,8 @@ export default function ExpensesIndex() {
     const [expenseDate, setExpenseDate] = useState<Date>(new Date());
     const [notes, setNotes] = useState('');
     const [error, setError] = useState('');
+    const [isScanning, setIsScanning] = useState(false);
+    const fileInputRef = useRef<HTMLInputElement>(null);
 
     const { data: expenses = [], isLoading } = useQuery<Expense[]>({
         queryKey: ['expenses'],
@@ -110,6 +112,37 @@ export default function ExpensesIndex() {
         }
     };
 
+    const handleInstantScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        setIsScanning(true);
+        setError('');
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+            const { data } = await axios.post('/api/ai/scan-and-store-expense', formData, {
+                headers: { 'Content-Type': 'multipart/form-data' }
+            });
+            
+            // Success
+            queryClient.invalidateQueries({ queryKey: ['expenses'] });
+            
+            // Reset input
+            if (fileInputRef.current) {
+                fileInputRef.current.value = '';
+            }
+            
+            alert(data.message || 'Fiş başarıyla kaydedildi!');
+        } catch (err: any) {
+            setError(err.response?.data?.message || err.response?.data?.error || 'Fiş taranırken hata oluştu.');
+        } finally {
+            setIsScanning(false);
+        }
+    };
+
     return (
         <AuthenticatedLayout header={<h2 className="font-semibold text-xl text-gray-900 dark:text-slate-100 leading-tight">Gider Yönetimi</h2>}>
             <Head title="Giderler" />
@@ -119,6 +152,43 @@ export default function ExpensesIndex() {
                     
                     {/* Left: Input Form */}
                     <div className="w-full lg:w-1/3 flex flex-col gap-6">
+                        {/* Hızlı Fiş Tarat (Instant Scan) */}
+                        <div className="bg-gradient-to-br from-purple-600 to-indigo-600 rounded-2xl p-6 text-white shadow-lg shadow-indigo-500/20 relative overflow-hidden group">
+                            <div className="relative z-10">
+                                <h3 className="text-lg font-semibold mb-2 flex items-center gap-2">
+                                    <Camera size={22} className={isScanning ? 'animate-pulse' : ''} />
+                                    Hızlı Fiş Tarat
+                                </h3>
+                                <p className="text-indigo-100 text-sm mb-4">
+                                    Fişin fotoğrafını çek, yapay zeka anında okuyup gider olarak kaydetsin. (Onay gerektirmez)
+                                </p>
+                                
+                                <input 
+                                    type="file" 
+                                    ref={fileInputRef}
+                                    onChange={handleInstantScan}
+                                    accept="image/*,application/pdf"
+                                    className="hidden" 
+                                />
+                                
+                                <button 
+                                    onClick={() => fileInputRef.current?.click()}
+                                    disabled={isScanning}
+                                    className="w-full bg-white/20 hover:bg-white/30 backdrop-blur-sm text-white border border-white/20 rounded-xl py-3 px-4 font-medium transition-all flex items-center justify-center gap-2 disabled:opacity-70 disabled:cursor-not-allowed"
+                                >
+                                    {isScanning ? (
+                                        <><Loader2 size={18} className="animate-spin" /> Fiş Okunup Kaydediliyor...</>
+                                    ) : (
+                                        <><Camera size={18} /> Fiş/Fatura Yükle</>
+                                    )}
+                                </button>
+                            </div>
+                            
+                            {/* Decorative background shapes */}
+                            <div className="absolute -top-12 -right-12 w-32 h-32 bg-white/10 rounded-full blur-2xl group-hover:bg-white/20 transition-all duration-500"></div>
+                            <div className="absolute -bottom-10 -left-10 w-24 h-24 bg-white/10 rounded-full blur-xl group-hover:bg-white/20 transition-all duration-500"></div>
+                        </div>
+
                         {/* Yapay Zeka Modülü */}
                         <AiTransactionInput onParsed={handleAiParsed} />
 

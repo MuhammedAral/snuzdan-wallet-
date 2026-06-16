@@ -48,21 +48,11 @@ const PriceUpdatePanel: React.FC<PriceUpdatePanelProps> = ({ isOpen, onClose, on
             try {
                 const { data: assetList } = await axios.get('/api/assets');
 
-                // Her asset için son fiyatı getir
-                const withPrices: AssetPrice[] = await Promise.all(
-                    assetList.map(async (a: any) => {
-                        try {
-                            const { data: priceData } = await axios.get(`/api/assets/${a.id}/price`);
-                            return {
-                                ...a,
-                                current_price: priceData.price,
-                                last_source: priceData.source,
-                            };
-                        } catch {
-                            return { ...a, current_price: null, last_source: null };
-                        }
-                    })
-                );
+                const withPrices: AssetPrice[] = assetList.map((a: any) => ({
+                    ...a,
+                    current_price: a.latest_price,
+                    last_source: a.price_source,
+                }));
 
                 setAssets(withPrices);
 

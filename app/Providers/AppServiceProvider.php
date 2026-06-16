@@ -22,5 +22,6 @@ class AppServiceProvider extends ServiceProvider
     {
         \App\Models\IncomeTransaction::observe(\App\Observers\IncomeTransactionObserver::class);
         \App\Models\ExpenseTransaction::observe(\App\Observers\ExpenseTransactionObserver::class);
+        \App\Models\InvestmentTransaction::observe(\App\Observers\InvestmentTransactionObserver::class);
     }
 }

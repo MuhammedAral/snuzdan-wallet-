@@ -25,6 +25,7 @@ Route::middleware('auth')->group(function () {
     Route::patch('/settings/profile', [\App\Http\Controllers\SettingsController::class, 'updateProfile'])->name('settings.profile.update');
     Route::patch('/settings/currency', [\App\Http\Controllers\SettingsController::class, 'updateCurrency'])->name('settings.currency.update');
     Route::patch('/settings/theme', [\App\Http\Controllers\SettingsController::class, 'updateTheme'])->name('settings.theme.update');
+    Route::patch('/settings/telegram', [\App\Http\Controllers\SettingsController::class, 'updateTelegram'])->name('settings.telegram.update');
     Route::delete('/settings/linked-accounts/{id}', [\App\Http\Controllers\SettingsController::class, 'removeLinkedAccount'])->name('settings.linked-accounts.destroy');
 
     // Yatırım İşlemleri (Muhammed Ali)

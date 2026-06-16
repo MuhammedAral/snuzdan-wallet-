@@ -58,6 +58,22 @@ class SettingsController extends Controller
         return redirect()->back()->with('success', 'Tema güncellendi.');
     }
 
+    public function updateTelegram(Request $request)
+    {
+        $validated = $request->validate([
+            'telegram_username' => ['nullable', 'string', 'max:50'],
+        ]);
+
+        // Remove @ if user included it
+        if (!empty($validated['telegram_username'])) {
+            $validated['telegram_username'] = ltrim($validated['telegram_username'], '@');
+        }
+
+        $request->user()->update($validated);
+
+        return redirect()->back()->with('success', 'Telegram bağlantı bilgileriniz güncellendi.');
+    }
+
     public function removeLinkedAccount(Request $request, string $id)
     {
         $user = $request->user();

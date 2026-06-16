@@ -115,7 +115,14 @@ class YahooProvider implements PriceProviderInterface
             }
         }
 
-        // Hisse senedi — olduğu gibi döndür
-        return strtoupper($symbol);
+        // Hisse senedi
+        $ticker = strtoupper($symbol);
+
+        // BIST (Borsa İstanbul) hissesi ise ve uzantısı yoksa .IS ekle (örn: THYAO -> THYAO.IS)
+        if ($currency === 'TRY' && !str_contains($ticker, '.')) {
+            return $ticker . '.IS';
+        }
+
+        return $ticker;
     }
 }

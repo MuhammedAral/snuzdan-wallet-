@@ -35,6 +35,7 @@ interface SettingsPageProps extends Record<string, unknown> {
             theme: string;
             two_factor_confirmed_at: string | null;
             current_workspace_id: string | null;
+            telegram_username: string | null;
         };
     };
     oauthAccounts: OauthAccount[];
@@ -86,6 +87,7 @@ export default function SettingsPage() {
                         <div className="space-y-8">
                             <BaseCurrencySelector />
                             <LinkedAccountsList oauthAccounts={oauthAccounts} />
+                            <TelegramSection />
                             <WorkspacesSection workspaces={workspaces || []} />
                         </div>
                     </div>
@@ -424,6 +426,57 @@ function LinkedAccountsList({ oauthAccounts }: { oauthAccounts: OauthAccount[] }
                     </div>
                 )}
             </div>
+        </div>
+    );
+}
+
+function TelegramSection() {
+    const user = usePage<SettingsPageProps>().props.auth.user;
+    const { data, setData, patch, errors, processing, recentlySuccessful } = useForm({
+        telegram_username: user.telegram_username || '',
+    });
+
+    const submit = (e: React.FormEvent) => {
+        e.preventDefault();
+        patch(route('settings.telegram.update'), { preserveScroll: true });
+    };
+
+    return (
+        <div className="bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-800 rounded-2xl p-6 shadow-md">
+            <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-6 flex items-center gap-2">
+                <svg className="w-5 h-5 text-blue-500" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M21 5L2 12.5L9 13.5M21 5L18.5 20L9 13.5M21 5L9 13.5M9 13.5V19L12.2488 15.7229" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+                Telegram Bot Bağlantısı
+            </h3>
+            <p className="text-sm text-gray-600 dark:text-slate-400 mb-6">
+                Telegram'dan botumuza ses kaydı veya fiş fotoğrafı atarak anında işlem ekleyebilirsiniz. Botun sizi tanıması için Telegram kullanıcı adınızı girin.
+            </p>
+            <form onSubmit={submit} className="space-y-4">
+                <div>
+                    <InputLabel htmlFor="telegram_username" value="Telegram Kullanıcı Adı" className="text-gray-700 dark:text-slate-300" />
+                    <div className="relative mt-1">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                            <span className="text-gray-500 sm:text-sm">@</span>
+                        </div>
+                        <TextInput
+                            id="telegram_username"
+                            type="text"
+                            placeholder="username"
+                            className="block w-full pl-8 bg-gray-50 dark:bg-slate-950 border-gray-300 dark:border-slate-700 text-gray-900 dark:text-slate-100 focus:border-indigo-500 focus:ring-indigo-500"
+                            value={data.telegram_username}
+                            onChange={(e) => setData('telegram_username', e.target.value)}
+                        />
+                    </div>
+                    <InputError className="mt-2" message={errors.telegram_username} />
+                </div>
+                <div className="flex items-center gap-4 mt-6">
+                    <PrimaryButton disabled={processing} className="bg-blue-600 hover:bg-blue-500">
+                        Kaydet
+                    </PrimaryButton>
+                    {recentlySuccessful && <p className="text-sm text-gray-600 dark:text-slate-400">Güncellendi.</p>}
+                </div>
+            </form>
         </div>
     );
 }

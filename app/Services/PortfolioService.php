@@ -57,7 +57,7 @@ class PortfolioService
         // N+1 Fix: Tüm son fiyatları tek sorguda çek (her asset için en son snapshot)
         $priceMap = $this->getBulkLatestPrices($assetIds);
 
-        return $positions->map(function ($position) use ($assetsMap, $priceMap) {
+        return $positions->map(function ($position) use ($assetsMap, $priceMap, $user) {
             $asset = $assetsMap->get($position->asset_id);
             $currentPrice = $priceMap[$position->asset_id] ?? 0;
 
@@ -72,15 +72,31 @@ class PortfolioService
                 }
             }
 
+            // Convert currentPrice from asset's base currency (e.g. USD) to user's base currency (e.g. TRY)
+            $currentPriceInUserBase = $currentPrice;
+            if ($asset && strtoupper($asset->base_currency) !== strtoupper($user->base_currency)) {
+                try {
+                    $currentPriceInUserBase = app(\App\Services\FxService::class)->convertToBase(
+                        $currentPrice,
+                        $asset->base_currency,
+                        $user->base_currency
+                    );
+                } catch (\Exception $e) {
+                    Log::warning("Kur dönüşümü yapılamadı: {$position->symbol}", [
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+
             // Ortalama maliyet hesapla
             $avgCost = $position->net_quantity > 0
                 ? $position->total_cost_base / $position->net_quantity
                 : 0;
 
-            // Unrealized PnL
-            $unrealizedPnl = ($currentPrice - $avgCost) * $position->net_quantity;
+            // Unrealized PnL (Hem avg_cost hem de current_price_in_user_base artık user base currency cinsinden)
+            $unrealizedPnl = ($currentPriceInUserBase - $avgCost) * $position->net_quantity;
             $unrealizedPnlPercent = $avgCost > 0
-                ? (($currentPrice - $avgCost) / $avgCost) * 100
+                ? (($currentPriceInUserBase - $avgCost) / $avgCost) * 100
                 : 0;
 
             return (object) [
@@ -91,7 +107,7 @@ class PortfolioService
                 'name'                    => $position->name,
                 'net_quantity'            => (float) $position->net_quantity,
                 'avg_cost'                => round($avgCost, 8),
-                'current_price'           => $currentPrice,
+                'current_price'           => round($currentPriceInUserBase, 2),
                 'total_cost_base'         => (float) $position->total_cost_base,
                 'total_sell_proceeds_base' => (float) $position->total_sell_proceeds_base,
                 'total_commission_base'   => (float) $position->total_commission_base,
@@ -131,9 +147,10 @@ class PortfolioService
         // 2. Cache'te olmayan asset'ler için DB sorgusu
         if (!empty($missingIds)) {
             $snapshots = \App\Models\PriceSnapshot::whereIn('asset_id', $missingIds)
+                ->orderBy('asset_id')
                 ->orderByDesc('fetched_at')
-                ->get()
-                ->unique('asset_id');
+                ->distinct('asset_id')
+                ->get();
 
             foreach ($snapshots as $snap) {
                 $priceMap[$snap->asset_id] = (float) $snap->price;

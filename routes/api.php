@@ -50,7 +50,27 @@ Route::middleware('auth:sanctum')->group(function () {
         if ($request->has('asset_class') && $request->input('asset_class') !== '') {
             $query->where('asset_class', $request->input('asset_class'));
         }
-        return response()->json($query->orderBy('symbol')->limit(50)->get());
+        
+        $assets = $query->orderBy('symbol')->limit(50)->get();
+
+        $assetIds = $assets->pluck('id')->all();
+        if (!empty($assetIds)) {
+            $snapshots = \App\Models\PriceSnapshot::whereIn('asset_id', $assetIds)
+                ->orderBy('asset_id')
+                ->orderByDesc('fetched_at')
+                ->distinct('asset_id')
+                ->get()
+                ->keyBy('asset_id');
+
+            $assets->map(function ($asset) use ($snapshots) {
+                $snap = $snapshots->get($asset->id);
+                $asset->latest_price = $snap ? (float) $snap->price : null;
+                $asset->price_source = $snap ? $snap->source : null;
+                return $asset;
+            });
+        }
+
+        return response()->json($assets);
     });
 
     // Yeni varlık oluştur
@@ -152,7 +172,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/dashboard/summary', [\App\Http\Controllers\DashboardController::class, 'summary']);
     Route::get('/dashboard/activities', [\App\Http\Controllers\DashboardController::class, 'recentActivity']);
 
+    // Vadeli İşlemler (Futures)
+    Route::get('/futures/positions', [\App\Http\Controllers\FuturesController::class, 'index']);
+    Route::post('/futures/positions', [\App\Http\Controllers\FuturesController::class, 'store']);
+    Route::post('/futures/positions/{id}/close', [\App\Http\Controllers\FuturesController::class, 'close']);
+
     Route::middleware('append_only')->group(function () {
+        // AI Direct Save
+        Route::post('/ai/scan-and-store-expense', [\App\Http\Controllers\AiController::class, 'scanAndStoreExpense']);
+
         // Expenses
         Route::post('/expenses', [\App\Http\Controllers\ExpenseController::class, 'store']);
         Route::post('/expenses/{id}/void', [\App\Http\Controllers\ExpenseController::class, 'void']);
@@ -163,3 +191,5 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 });
 
+// Telegram Webhook (No auth middleware)
+Route::post('/webhooks/telegram', [\App\Http\Controllers\TelegramWebhookController::class, 'handle']);
